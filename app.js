@@ -1,9 +1,9 @@
 /* =========================================================
    Mock Instagram (feed + profile only)
    - Public view:  https://your-site/
-   - Admin editor: https://your-site/?edit   (sign in with a GitHub token)
-   Every save is committed straight to the GitHub repository below,
-   so edits persist in any browser (including private windows).
+   - Admin editor: https://your-site/?edit   (sign in with the admin password)
+   Saving goes through the Cloudflare function in /functions/api, which commits
+   to the GitHub repository below. The GitHub token stays on Cloudflare.
    Uploaded photos are converted to WebP and stored in /images.
    ========================================================= */
 'use strict';
@@ -11,15 +11,12 @@
   /* ===== Your GitHub repository ===== */
   const REPO = { owner: 'everythingwedoisabadidea', repo: 'cottage-instagram', branch: 'main' };
 
-  const API = `https://api.github.com/repos/${REPO.owner}/${REPO.repo}`;
   const RAW = `https://raw.githubusercontent.com/${REPO.owner}/${REPO.repo}/${REPO.branch}/`;
-  const TOKEN_KEY = 'virtual-insta:token';
   const OLD_DRAFT_KEY = 'virtual-insta:v1';
   const EDIT = window.FORCE_EDIT === true || new URLSearchParams(location.search).has('edit') || location.hash === '#edit';
 
-  let token = '';
-  try { token = sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || ''; } catch {}
   let admin = false;
+  let backend = 'unknown';  // 'ok' | 'not-configured' | 'missing'
   let preview = false;
   let state = null;
   let view = { page: 'feed', postId: null };
@@ -262,51 +259,25 @@
     return clone(FALLBACK);
   }
 
-  /* ---------- GitHub (admin) ---------- */
-  async function gh(path, opts = {}, tk = token) {
-    const r = await fetch(API + path, {
-      ...opts, cache: 'no-store',
-      headers: {
-        Authorization: 'Bearer ' + tk, Accept: opts.accept || 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28', ...(opts.body ? { 'Content-Type': 'application/json' } : {})
-      }
+  /* ---------- Admin API (Cloudflare function at /api) ---------- */
+  async function api(path, opts = {}) {
+    const r = await fetch('/api/' + path, {
+      cache: 'no-store', credentials: 'same-origin', ...opts,
+      headers: opts.body ? { 'Content-Type': 'application/json' } : {}
     });
-    if (!r.ok) {
-      let msg = ''; try { msg = (await r.json()).message || ''; } catch {}
-      const err = new Error(`GitHub ${r.status}${msg ? ': ' + msg : ''}`); err.status = r.status; throw err;
-    }
-    if (r.status === 204) return null;
-    return opts.accept === 'raw' ? r.text() : r.json();
+    let j = null; try { j = await r.json(); } catch {}
+    if (!r.ok) { const e = new Error((j && j.error) || `Error ${r.status}`); e.status = r.status; e.data = j; throw e; }
+    return j;
   }
-  async function verifyToken(tk) {
-    try { const repo = await gh('', {}, tk); return !!(repo.permissions && repo.permissions.push); } catch { return false; }
+  async function checkSession() {
+    try {
+      const s = await api('session');
+      backend = s.configured ? 'ok' : 'not-configured';
+      return !!s.admin;
+    } catch { backend = 'missing'; return false; }
   }
   async function fetchDataAdmin() {
-    try {
-      const r = await fetch(`${API}/contents/data.json?ref=${REPO.branch}&t=${Date.now()}`, {
-        cache: 'no-store', headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github.raw+json' }
-      });
-      if (r.ok) return JSON.parse(await r.text());
-    } catch {}
-    return fetchData();
-  }
-  // One commit with data.json + any new images
-  async function commitFiles(files, message) {
-    const tree = [];
-    for (const f of files) {
-      const body = f.text != null ? { content: f.text, encoding: 'utf-8' } : { content: f.b64, encoding: 'base64' };
-      const blob = await gh('/git/blobs', { method: 'POST', body: JSON.stringify(body) });
-      tree.push({ path: f.path, mode: '100644', type: 'blob', sha: blob.sha });
-    }
-    for (let attempt = 0; ; attempt++) {
-      const ref = await gh(`/git/ref/heads/${REPO.branch}`);
-      const head = ref.object.sha;
-      const parent = await gh(`/git/commits/${head}`);
-      const t = await gh('/git/trees', { method: 'POST', body: JSON.stringify({ base_tree: parent.tree.sha, tree }) });
-      const c = await gh('/git/commits', { method: 'POST', body: JSON.stringify({ message, tree: t.sha, parents: [head] }) });
-      try { await gh(`/git/refs/heads/${REPO.branch}`, { method: 'PATCH', body: JSON.stringify({ sha: c.sha }) }); return; }
-      catch (e) { if (e.status !== 422 || attempt >= 2) throw e; }
-    }
+    try { return await api('data'); } catch { return fetchData(); }
   }
   // Older inline photos (base64 inside data.json) are moved out to WebP files on the next save
   async function moveInlineImages() {
@@ -331,12 +302,12 @@
       const paths = Object.keys(pending).filter(p => json.includes(p));
       const files = paths.map(p => ({ path: p, b64: pending[p].split(',')[1] }));
       files.push({ path: 'data.json', text: json });
-      await commitFiles(files, message);
+      await api('save', { method: 'POST', body: JSON.stringify({ message, files }) });
       paths.forEach(p => { uploaded[p] = pending[p]; delete pending[p]; });
       setSave('saved');
     } catch (e) {
       setSave('error', e.message || String(e));
-      if (e.status === 401) toast('Your token expired or was revoked. Sign out and sign in again.', 4000);
+      if (e.status === 401) { admin = false; toast('Your session ended. Sign in again, then tap Retry.', 4000); openLogin(); }
     } finally {
       saving = false;
       if (saveAgain) { const m = saveAgain; saveAgain = null; save(m); }
@@ -951,46 +922,46 @@
 
   /* ---------- Admin sign-in ---------- */
   function openLogin() {
-    const st = { t: '', remember: true };
+    if ($('.login-wrap')) return;
+    const st = { pw: '', remember: true };
     const err = h('p', { class: 'note err' });
-    const inp = h('input', { type: 'password', placeholder: 'github_pat_…', autocomplete: 'off', oninput: e => { st.t = e.target.value.trim(); } });
+    const inp = h('input', { type: 'password', placeholder: 'Password', autocomplete: 'current-password', oninput: e => { st.pw = e.target.value; } });
     const el = h('div', { class: 'overlay ed login-wrap' });
     const go = async () => {
-      if (!st.t) return;
-      b.disabled = true; b.textContent = 'Checking…'; err.textContent = '';
-      const ok = await verifyToken(st.t);
-      if (!ok) {
-        err.textContent = 'This token can’t write to the repository. Check the token and its permissions.';
+      if (!st.pw) return;
+      b.disabled = true; b.textContent = 'Signing in…'; err.textContent = '';
+      try {
+        await api('login', { method: 'POST', body: JSON.stringify({ password: st.pw, remember: st.remember }) });
+      } catch (e) {
+        err.textContent = e.status === 401 ? 'Wrong password.' : e.status === 503 ? setupMsg('not-configured') : e.message;
         b.disabled = false; b.textContent = 'Sign in'; return;
       }
-      token = st.t;
-      try { (st.remember ? localStorage : sessionStorage).setItem(TOKEN_KEY, token); } catch {}
+      const wasSaving = saveState === 'error';
       admin = true;
       closeOverlay(el);
-      state = normalize(await fetchDataAdmin());
-      render();
-      toast('Signed in as admin');
+      if (wasSaving) { render(); save('Retry save'); }
+      else { state = normalize(await fetchDataAdmin()); render(); }
+      toast('Signed in');
     };
     const b = h('button', { type: 'button', class: 'sbtn primary wide', onclick: go }, 'Sign in');
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+    const ready = backend === 'ok';
     el.append(h('div', { class: 'login' },
       h('h3', {}, 'Admin sign-in'),
-      h('p', { class: 'note' }, `Only the owner can edit. Paste a GitHub token that can write to ${REPO.owner}/${REPO.repo}.`),
-      inp,
-      check(st, 'remember', 'Remember on this device'),
-      err, b,
-      h('details', {}, h('summary', {}, 'How to create a token'),
-        h('ol', { class: 'note' },
-          h('li', {}, 'GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.'),
-          h('li', {}, `Repository access: Only select repositories → ${REPO.repo}.`),
-          h('li', {}, 'Permissions → Repository permissions → Contents: Read and write.'),
-          h('li', {}, 'Generate, copy, and paste it here. Never share it in chats or commit it.'))),
+      ready
+        ? [h('p', { class: 'note' }, 'Only the site owner can edit.'), inp, check(st, 'remember', 'Keep me signed in on this device'), err, b]
+        : h('p', { class: 'note err' }, setupMsg(backend)),
       h('a', { href: location.pathname, class: 'sbtn wide linkbtn' }, 'Just view the site')));
     openOverlay(el);
-    setTimeout(() => inp.focus(), 50);
+    if (ready) setTimeout(() => inp.focus(), 50);
   }
-  function signOut() {
-    try { localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY); } catch {}
+  function setupMsg(kind) {
+    return kind === 'not-configured'
+      ? 'Admin login isn’t set up yet: add ADMIN_PASSWORD and GITHUB_TOKEN in the Cloudflare project settings, then redeploy.'
+      : 'Admin login isn’t available on this address. Open the site through its Cloudflare Pages address (connected to GitHub).';
+  }
+  async function signOut() {
+    try { await api('logout', { method: 'POST' }); } catch {}
     location.href = location.pathname;
   }
 
@@ -1069,10 +1040,7 @@
 
   /* ---------- Start ---------- */
   async function start() {
-    if (EDIT && token) {
-      admin = await verifyToken(token);
-      if (!admin) { try { localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY); } catch {} token = ''; }
-    }
+    if (EDIT) admin = await checkSession();
     state = normalize(admin ? await fetchDataAdmin() : await fetchData());
     render();
     if (EDIT && !admin) openLogin();

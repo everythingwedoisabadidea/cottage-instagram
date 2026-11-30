@@ -5,18 +5,24 @@
 ## 주소
 
 - **공유용:** 사이트 주소 그대로 접속합니다. 편집 버튼은 보이지 않습니다.
-- **관리자 편집:** 사이트 주소 끝에 `/?edit`를 붙여 접속한 뒤, GitHub 토큰으로 로그인합니다.
+- **관리자 편집:** 사이트 주소 끝에 `/?edit`를 붙여 접속한 뒤, 관리자 비밀번호로 로그인합니다.
 
-## 관리자 로그인 (최초 1회 토큰 만들기)
+## 관리자 비밀번호 설정 (최초 1회)
 
-1. GitHub에서 **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**을 누릅니다.
-2. **Repository access**는 **Only select repositories**를 고르고 `cottage-instagram`을 선택합니다.
-3. **Permissions → Repository permissions → Contents**를 **Read and write**로 바꿉니다.
-4. **Generate token**을 누르고, 나온 토큰을 `/?edit` 로그인 창에 붙여 넣습니다.
+로그인과 저장은 Cloudflare 서버 기능(`functions/api`)이 처리합니다. GitHub 토큰은 Cloudflare 안에만 보관되고 브라우저로는 전달되지 않습니다.
 
-- **Remember on this device**를 켜면 그 기기에서는 다시 로그인하지 않아도 됩니다. 시크릿 창은 닫으면 로그인이 풀리니 다시 붙여 넣으면 됩니다.
-- 토큰은 비밀번호와 같습니다. 채팅이나 저장소에 절대 올리지 마세요. 비밀번호 관리자에 저장해 두면 편합니다.
-- 이 저장소에 쓰기 권한이 있는 토큰이 없으면 아무도 편집 내용을 저장할 수 없습니다.
+1. **GitHub 토큰 만들기:** GitHub에서 **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**을 누릅니다.
+   - Repository access: **Only select repositories** → `cottage-instagram`
+   - Permissions → Repository permissions → **Contents: Read and write**
+   - 만든 토큰을 복사합니다. 다른 곳에 붙여 넣지 마세요.
+2. **Cloudflare에 등록:** Cloudflare 대시보드 → **Workers & Pages** → 이 사이트 프로젝트 → **Settings → Variables and Secrets**에서 아래 두 개를 **Secret** 타입으로 추가합니다. Production 환경에 추가해야 합니다.
+   - `ADMIN_PASSWORD` = 로그인할 때 쓸 비밀번호 (길게, 예: `maple-cottage-blue-2026`)
+   - `GITHUB_TOKEN` = 1번에서 만든 토큰
+3. **다시 배포:** 프로젝트의 **Deployments** 탭에서 최신 배포의 **⋯ → Retry deployment**를 누르거나, 저장소에 아무 커밋이나 하나 올립니다. 변수는 새 배포부터 적용됩니다.
+
+- 로그인하면 이 기기에서 30일 동안 유지됩니다. "Keep me signed in"을 끄면 브라우저를 닫을 때 로그아웃됩니다. 시크릿 창은 닫으면 로그아웃되니 비밀번호만 다시 입력하면 됩니다.
+- 비밀번호를 바꾸려면 Cloudflare에서 `ADMIN_PASSWORD`를 바꾸고 다시 배포하세요. 기존 로그인은 모두 풀립니다.
+- Cloudflare Pages 프로젝트가 **GitHub 저장소와 연결된 방식**이어야 서버 기능이 함께 배포됩니다. 파일을 직접 업로드하는 방식이라면 **Create → Pages → Connect to Git**으로 이 저장소를 연결한 프로젝트를 새로 만드세요.
 
 ## 저장 방식
 
@@ -42,7 +48,7 @@
 | 👁 Preview | 방문자에게 보이는 화면으로 보기 |
 | ⬇ Export / ⬆ Import | `data.json` 백업 받기 / 백업 불러오기 (불러오면 바로 저장됨) |
 | ↻ Reload | 저장소의 최신 내용 다시 불러오기 |
-| Sign out | 로그아웃 (이 기기에 저장된 토큰 삭제) |
+| Sign out | 로그아웃 |
 
 ## 다른 저장소로 옮길 때
 
