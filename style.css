@@ -288,12 +288,17 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .cell .reel-ic .ic { width: 18px; height: 18px; }
 
 /* ----- Reels viewer ----- */
-body.on-reels, body.on-reels #app { background: #000; }
+body.on-reels #app { background: #000; }
 .reels { position: fixed; top: var(--tb); bottom: calc(50px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: 100%; max-width: 470px; overflow-y: auto; scroll-snap-type: y mandatory; background: #000; z-index: 5; scrollbar-width: none; overscroll-behavior: contain; }
 .reels::-webkit-scrollbar { display: none; }
 .reels-head { position: fixed; top: var(--tb); left: 50%; transform: translateX(-50%); width: 100%; max-width: 470px; z-index: 7; display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; color: #fff; font-size: 22px; pointer-events: none; text-shadow: 0 1px 4px rgba(0,0,0,.4); }
 .reels-head .ic { width: 26px; height: 26px; }
-.reels-empty { color: #aaa; text-align: center; padding: 140px 30px; line-height: 1.5; }
+.reels-empty { color: #fff; text-align: center; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 30px; line-height: 1.5; }
+.reels-empty .re-ic { width: 84px; height: 84px; border: 2px solid #fff; border-radius: 50%; display: grid; place-items: center; margin-bottom: 18px; }
+.reels-empty .re-ic .ic { width: 40px; height: 40px; }
+.reels-empty b { font-size: 22px; }
+.reels-empty p { color: #a8a8a8; font-size: 14px; margin: 8px 0 22px; max-width: 280px; }
+.re-btn { background: #fff; color: #000; font-weight: 600; font-size: 14px; padding: 9px 18px; border-radius: 8px; }
 .reel { position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; overflow: hidden; color: #fff; }
 .reel-media { position: absolute; inset: 0; overflow: hidden; }
 .reel-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -318,3 +323,9 @@ body.on-reels, body.on-reels #app { background: #000; }
 .bnav [data-act="go-reels"].on .ic { fill: none; stroke-width: 2.6; }
 body.on-reels .bnav { background: #000; color: #fff; border-top-color: #262626; }
 body.on-reels .bnav .on .navav { outline-color: #fff; }
+
+/* side borders on wide screens for fixed bars */
+@media (min-width: 520px) {
+  .bnav, .reels { border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+  body.on-reels .bnav, .reels { border-color: #262626; }
+}

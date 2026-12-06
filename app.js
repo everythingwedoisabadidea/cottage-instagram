@@ -450,7 +450,12 @@
   function reelsPage() {
     const list = reelsList();
     const head = `<div class="reels-head"><b>Reels</b><span>${I.camera}</span></div>`;
-    if (!list.length) return head + `<div class="reels"><div class="reels-empty">No reels yet.${isEditing() ? '<br><br>Create a post, choose “Video”, and turn on “Show in Reels”.' : ''}</div></div>`;
+    if (!list.length) return head + `<div class="reels"><div class="reels-empty">
+        <div class="re-ic">${I.reels}</div>
+        <b>No reels yet</b>
+        <p>${isEditing() ? 'Create a post, set Media type to “Video”, and turn on “Show in Reels”.' : 'Reels will show up here.'}</p>
+        <button class="re-btn" data-act="go-feed">Back to feed</button>
+      </div></div>`;
     return head + `<div class="reels">${list.map(reelHTML).join('')}</div>`;
   }
   function reelHTML(p) {
