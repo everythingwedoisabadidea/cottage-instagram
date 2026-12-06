@@ -138,7 +138,35 @@
     }
     return '';
   }
-  const sortPosts = () => state.posts.sort((a, b) => dateVal(b) - dateVal(a));
+  /* AUTOFILL-START */
+  // Empty reaction fields get realistic numbers on save (typed "0" stays 0).
+  // Tuned for an account around top NHL stars: big for team/official/verified accounts and posts naming stars.
+  const STAR_WORDS = /hollander|rozanov|raiders|nhl|hockey|stanley cup|playoff|captain|hat trick|rookie/i;
+  const BIG_ACCOUNT = /official|raiders|nhl|hockey|team|club|news|sports|arena/i;
+  function seeded(seed) {
+    let h = 2166136261;
+    for (let i = 0; i < seed.length; i++) { h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return () => { h += 0x6D2B79F5; let t = h; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  const blank = v => String(v ?? '').trim() === '';
+  function autoFill(p, profile) {
+    const rnd = seeded(String(p.id) + '|' + (p.caption || '').length);
+    const between = (lo, hi) => Math.round(lo * Math.pow(hi / lo, (rnd() + rnd()) / 2));
+    const a = p.author.useProfile ? profile : p.author;
+    const big = !p.ad && (a.verified || BIG_ACCOUNT.test(a.username || ''));
+    const starPost = STAR_WORDS.test((p.caption || '') + ' ' + (a.username || ''));
+    let likes;
+    if (p.ad) likes = between(900, 18000);
+    else if (big) likes = between(120000, 950000);
+    else likes = between(2500, 60000) * (starPost ? between(2, 5) : 1);
+    if (isReel(p)) likes = Math.round(likes * (1.2 + rnd()));
+    if (blank(p.likes)) p.likes = String(likes);
+    const L = Number(p.likes) || likes;
+    if (blank(p.reposts)) p.reposts = String(Math.max(1, Math.round(L * (0.008 + rnd() * 0.022))));
+    if (blank(p.shares)) p.shares = String(Math.max(1, Math.round(L * (0.02 + rnd() * 0.05))));
+    if (isVideo(p) && blank(p.views)) p.views = String(Math.round(L * (isReel(p) ? 6 + rnd() * 12 : 4 + rnd() * 6)));
+  }
+  /* AUTOFILL-END */
 
   const shown = v => { const s = String(v ?? '').trim(); return s !== '' && s !== '0'; };
   const find = id => state.posts.find(p => p.id === id) || state.ads.find(p => p.id === id);
@@ -265,7 +293,6 @@
         comments: comments(a.comments)
       };
     });
-    out.posts.sort((a, b) => dateVal(b) - dateVal(a));
     return out;
   }
   // Visitors: newest data.json straight from GitHub (works whether or not the host has redeployed), else the site's copy
@@ -315,6 +342,7 @@
     saving = true; setSave('saving');
     try {
       await moveInlineImages();
+      [...state.posts, ...state.ads].forEach(p => autoFill(p, state.profile));
       const json = JSON.stringify(state, null, 2) + '\n';
       const paths = Object.keys(pending).filter(p => json.includes(p));
       const files = paths.map(p => ({ path: p, b64: pending[p].split(',')[1] }));
@@ -918,7 +946,7 @@
         field('Comments count', text(d, 'commentCount', 'Empty = real count')),
         field('Reposts', text(d, 'reposts', '0')),
         field('Shares', text(d, 'shares', '0'))),
-      h('p', { class: 'note' }, 'Numbers are formatted automatically (12400 → 12.4K, 1500000 → 1.5M). Anything with letters is shown as typed. Empty or 0 hides the number.'));
+      h('p', { class: 'note' }, 'Leave a box empty and a realistic number is filled in automatically when you save (sized for NHL-star posts). Type 0 to show none. Comment count: empty = real number of comments. Numbers are formatted automatically (12400 → 12.4K).'));
   }
 
   /* ---------- Post editor ---------- */
@@ -944,33 +972,47 @@
     let m;
     const ratioSel = select(d, 'ratio', RATIO_OPTS, () => imagesEditor.redraw && imagesEditor.redraw());
     const vbox = h('div', {});
+    const kind = { v: !isVideo(d) ? 'image' : d.reel ? 'reel' : 'video' };
+    const posBox = h('div', {});
     const drawVideo = () => {
+      d.type = kind.v === 'image' ? 'image' : 'video';
+      d.reel = kind.v === 'reel';
+      if (d.reel && d.ratio !== '9:16') { d.ratio = '9:16'; ratioSel.value = '9:16'; imagesEditor.redraw && imagesEditor.redraw(); }
       vbox.innerHTML = '';
-      if (d.type !== 'video') return;
-      vbox.append(
+      if (kind.v !== 'image') vbox.append(
         h('div', { class: 'grid2' },
           field('Video length', text(d, 'duration', '0:15'), 'm:ss, e.g. 0:15 or 1:02'),
-          field('Views', text(d, 'views', 'e.g. 12400'))),
+          field('Views', text(d, 'views', 'Empty = auto'))),
         field('Audio', text(d, 'audio', 'Original audio')),
-        check(d, 'reel', 'Post as a Reel (full-screen, 9:16)', () => {
-          if (d.reel && d.ratio !== '9:16') { d.ratio = '9:16'; ratioSel.value = '9:16'; imagesEditor.redraw && imagesEditor.redraw(); }
-          drawVideo();
-        }),
-        d.reel && check(d, 'showInFeed', 'Also show in feed and posts grid', drawVideo),
-        d.reel && h('p', { class: 'note' }, d.showInFeed ? '' : 'This Reel appears only in Reels and the profile Reels tab.'),
-        h('p', { class: 'note' }, 'A video uses the first photo as its frame. It plays a simulated timer for this length: tap to pause/play, double-tap to like. In the feed, Reels are shown cropped to 4:5.'));
+        kind.v === 'reel' && check(d, 'showInFeed', 'Also show in feed and posts grid', () => { drawVideo(); }),
+        h('p', { class: 'note' }, kind.v === 'reel'
+          ? (d.showInFeed ? 'Shown in Reels, the Reels tab, and also in the feed (cropped to 4:5).' : 'Shown only in Reels and the profile Reels tab.')
+          : 'A feed video. Uses the first photo as its frame and plays a simulated timer for this length.'));
+      drawPosition();
+    };
+    // Position: among feed posts, or among Reels (for Reels that aren't in the feed)
+    const groupOf = x => inFeed(x) ? 'feed' : 'reels';
+    const pos = { v: '1' };
+    const drawPosition = () => {
+      posBox.innerHTML = '';
+      const others = state.posts.filter(x => x.id !== d.id && groupOf(x) === groupOf(d));
+      const curIdx = state.posts.filter(x => groupOf(x) === groupOf(d)).findIndex(x => x.id === d.id);
+      pos.v = String(curIdx >= 0 ? curIdx + 1 : 1);
+      const opts = Array.from({ length: others.length + 1 }, (_, i) => [String(i + 1), i === 0 ? '1 (top)' : i === others.length ? `${i + 1} (last)` : String(i + 1)]);
+      posBox.append(field(groupOf(d) === 'feed' ? 'Position in feed' : 'Position in Reels', select(pos, 'v', opts),
+        groupOf(d) === 'feed' ? 'Counts feed posts only (ads are placed separately).' : 'Order of Reels in the Reels screen and tab.'));
     };
     drawVideo();
     const body = h('div', {},
       sec('Author', check(d.author, 'useProfile', 'Post as my profile account', drawAuthor), authorBox),
-      sec('Media type', select(d, 'type', [['image', 'Photo'], ['video', 'Video']], drawVideo), vbox),
+      sec('Media type', select(kind, 'v', [['image', 'Photo'], ['video', 'Video'], ['reel', 'Reel']], drawVideo), vbox),
       sec('Post',
         field('Photos (◀ ▶ to reorder)', imagesEditor(d)),
         field('Aspect ratio', ratioSel),
         field('Caption', area(d, 'caption', '#hashtags and @mentions turn blue', 5)),
         field('Location', text(d, 'location', 'e.g. Brooklyn, New York (empty = hidden)')),
-        field('Date & time', dateInput(d), 'Posts are sorted newest first by this date.'),
-        field('Custom time label (optional)', text(d, 'time', 'Empty = automatic (2 hours ago, November 2…)'), 'If filled, this text is shown instead of the date. Sorting still uses the date above.')),
+        posBox,
+        field('Time label (optional)', text(d, 'time', 'Empty = automatic (Just now, 2 hours ago…)'), 'If filled, this text is shown as the post time.')),
       reactionsSection(d),
       sec('Comments', commentsEditor(d)),
       !isNew && sec('Delete',
@@ -979,9 +1021,16 @@
         }))));
 
     m = modal(isNew ? 'New post' : 'Edit post', body, () => {
-      if (isNew) state.posts.unshift(d);
-      else { const i = state.posts.findIndex(p => p.id === id); if (i >= 0) state.posts[i] = d; else state.posts.unshift(d); }
-      sortPosts(); commit(isNew ? 'New post' : 'Edit post');
+      // place at the chosen position within its group
+      const rest = state.posts.filter(x => x.id !== d.id);
+      const group = rest.filter(x => groupOf(x) === groupOf(d));
+      const want = Math.max(1, Number(pos.v) || 1);
+      const anchor = group[want - 1];
+      if (anchor) rest.splice(rest.indexOf(anchor), 0, d);
+      else if (group.length) rest.splice(rest.indexOf(group[group.length - 1]) + 1, 0, d);
+      else rest.unshift(d);
+      state.posts = rest;
+      commit(isNew ? 'New post' : 'Edit post');
     });
   }
   function dateInput(d) {
