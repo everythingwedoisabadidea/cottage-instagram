@@ -5,7 +5,7 @@
   },
   "profile": {
     "username": "lilyfromboston",
-    "name": "Haru",
+    "name": "Lily",
     "avatar": "",
     "verified": false,
     "private": true,
@@ -55,7 +55,12 @@
           "time": "4h",
           "likes": "2"
         }
-      ]
+      ],
+      "type": "image",
+      "duration": "0:15",
+      "views": "",
+      "audio": "",
+      "reel": false
     },
     {
       "id": "p4",
@@ -82,7 +87,12 @@
       "commentCount": "",
       "reposts": "22",
       "shares": "15",
-      "comments": []
+      "comments": [],
+      "type": "image",
+      "duration": "0:15",
+      "views": "",
+      "audio": "",
+      "reel": false
     }
   ],
   "ads": [
@@ -112,6 +122,11 @@
       "reposts": "",
       "shares": "",
       "comments": [],
+      "type": "image",
+      "duration": "0:15",
+      "views": "",
+      "audio": "",
+      "reel": false,
       "ad": true,
       "after": 2,
       "cta": "Learn more",
@@ -143,6 +158,11 @@
       "reposts": "",
       "shares": "",
       "comments": [],
+      "type": "image",
+      "duration": "0:15",
+      "views": "",
+      "audio": "",
+      "reel": false,
       "ad": true,
       "after": "6",
       "cta": "Learn more",
