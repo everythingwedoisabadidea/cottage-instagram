@@ -285,6 +285,39 @@
       "showInFeed": false
     },
     {
+      "id": "mxbud7oq1cm17",
+      "author": {
+        "useProfile": false,
+        "username": "bostonraiders",
+        "avatar": "images/20261206-mxbugb4pmp6mr.webp",
+        "verified": true
+      },
+      "location": "Boston, USA",
+      "date": "2026-11-21T17:50",
+      "time": "",
+      "ratio": "9:16",
+      "images": [
+        {
+          "src": "images/20261206-mxbudy4vyjpko.webp",
+          "x": 50,
+          "y": 31.58579661647143,
+          "z": 1
+        }
+      ],
+      "caption": "Arena, 5:42 PM\nRozanov: walks in\nAlso Rozanov: texting",
+      "likes": "318K",
+      "commentCount": "4,127",
+      "reposts": "12.6K",
+      "shares": "41.2K",
+      "comments": [],
+      "type": "video",
+      "duration": "0:15",
+      "views": "2.4M",
+      "audio": "",
+      "reel": false,
+      "showInFeed": false
+    },
+    {
       "id": "mxbtp47os1jn6",
       "author": {
         "useProfile": false,
