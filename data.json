@@ -100,39 +100,6 @@
       "showInFeed": false
     },
     {
-      "id": "mxbxklvg5ppt9",
-      "author": {
-        "useProfile": false,
-        "username": "Peloton ",
-        "avatar": "images/20261206-mxbxuh9prqhqj.webp",
-        "verified": true
-      },
-      "location": "",
-      "date": "2026-12-06T23:22",
-      "time": "",
-      "ratio": "9:16",
-      "images": [
-        {
-          "src": "images/20261206-mxbxrp9s1g36q.webp",
-          "x": 6.060606060606055,
-          "y": 50,
-          "z": 1
-        }
-      ],
-      "caption": "Montreal Metros' captain, Canada golden boy, Shane Hollander is now with Peloton.",
-      "likes": "721380",
-      "commentCount": "",
-      "reposts": "9841",
-      "shares": "17674",
-      "comments": [],
-      "type": "video",
-      "duration": "0:15",
-      "views": "8940711",
-      "audio": "",
-      "reel": true,
-      "showInFeed": false
-    },
-    {
       "id": "mxbsy7lqv1a0s",
       "author": {
         "useProfile": false,
@@ -346,6 +313,39 @@
       "type": "video",
       "duration": "0:15",
       "views": "2.4M",
+      "audio": "",
+      "reel": true,
+      "showInFeed": false
+    },
+    {
+      "id": "mxbxklvg5ppt9",
+      "author": {
+        "useProfile": false,
+        "username": "Peloton ",
+        "avatar": "images/20261206-mxbxuh9prqhqj.webp",
+        "verified": true
+      },
+      "location": "",
+      "date": "2026-12-06T23:22",
+      "time": "",
+      "ratio": "9:16",
+      "images": [
+        {
+          "src": "images/20261206-mxbxrp9s1g36q.webp",
+          "x": 6.060606060606055,
+          "y": 50,
+          "z": 1
+        }
+      ],
+      "caption": "Montreal Metros' captain, Canada golden boy, Shane Hollander is now with Peloton.",
+      "likes": "721380",
+      "commentCount": "",
+      "reposts": "9841",
+      "shares": "17674",
+      "comments": [],
+      "type": "video",
+      "duration": "0:15",
+      "views": "8940711",
       "audio": "",
       "reel": true,
       "showInFeed": false
