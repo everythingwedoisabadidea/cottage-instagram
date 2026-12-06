@@ -82,9 +82,14 @@ async function commitFiles(env, files, message) {
     const parent = await gh(env, `/git/commits/${head}`);
     const t = await gh(env, '/git/trees', { method: 'POST', body: { base_tree: parent.tree.sha, tree } });
     const c = await gh(env, '/git/commits', { method: 'POST', body: { message, tree: t.sha, parents: [head] } });
-    try { await gh(env, `/git/refs/heads/${branch}`, { method: 'PATCH', body: { sha: c.sha } }); return c.sha; }
+    try { await gh(env, `/git/refs/heads/${branch}`, { method: 'PATCH', body: { sha: c.sha } }); return { commit: c.sha, tree }; }
     catch (e) { if (e.status !== 422 || attempt >= 2) throw e; }
   }
+}
+async function dataSha(env) {
+  const { branch } = repoInfo(env);
+  const meta = await gh(env, `/contents/data.json?ref=${branch}`);
+  return meta.sha;
 }
 const PATH_OK = /^(data\.json|images\/[A-Za-z0-9._-]+\.(webp|jpe?g|png))$/;
 
@@ -118,8 +123,11 @@ export async function onRequest({ request, env, params }) {
 
     if (route === 'data' && method === 'GET') {
       const { branch } = repoInfo(env);
-      const text = await gh(env, `/contents/data.json?ref=${branch}`, { accept: 'application/vnd.github.raw+json' });
-      return new Response(text, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+      const [text, sha] = await Promise.all([
+        gh(env, `/contents/data.json?ref=${branch}`, { accept: 'application/vnd.github.raw+json' }),
+        dataSha(env)
+      ]);
+      return json({ sha, data: JSON.parse(text) });
     }
 
     if (route === 'save' && method === 'POST') {
@@ -130,8 +138,14 @@ export async function onRequest({ request, env, params }) {
         if (!PATH_OK.test(String(f.path || ''))) return json({ error: 'Bad path: ' + f.path }, 400);
         if (f.path === 'data.json') { try { JSON.parse(f.text); } catch { return json({ error: 'data.json is not valid JSON' }, 400); } }
       }
-      const sha = await commitFiles(env, files, String(body.message || 'Update site').slice(0, 120));
-      return json({ ok: true, commit: sha });
+      // Refuse to overwrite newer data saved elsewhere (another tab/device, or an older copy of this page)
+      const current = await dataSha(env);
+      if (!body.baseSha || body.baseSha !== current) {
+        return json({ error: 'This page is out of date. Reload it to get the latest version, then make your edit again.' }, 409);
+      }
+      const res = await commitFiles(env, files, String(body.message || 'Update site').slice(0, 120));
+      const dj = res.tree.find(t => t.path === 'data.json');
+      return json({ ok: true, commit: res.commit, dataSha: dj ? dj.sha : null });
     }
 
     return json({ error: 'Not found' }, 404);

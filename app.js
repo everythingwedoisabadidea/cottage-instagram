@@ -334,8 +334,13 @@
       return !!s.admin;
     } catch { backend = 'missing'; return false; }
   }
+  let baseSha = null;  // version of data.json this page loaded; saving is refused if the repo has a newer one
   async function fetchDataAdmin() {
-    try { return await api('data'); } catch { return fetchData(); }
+    try {
+      const r = await api('data');
+      if (r && r.sha && r.data) { baseSha = r.sha; return r.data; }
+      return r;
+    } catch { return fetchData(); }
   }
   // Older inline photos (base64 inside data.json) are moved out to WebP files on the next save
   async function moveInlineImages() {
@@ -361,12 +366,14 @@
       const paths = Object.keys(pending).filter(p => json.includes(p));
       const files = paths.map(p => ({ path: p, b64: pending[p].split(',')[1] }));
       files.push({ path: 'data.json', text: json });
-      await api('save', { method: 'POST', body: JSON.stringify({ message, files }) });
+      const res = await api('save', { method: 'POST', body: JSON.stringify({ message, files, baseSha }) });
+      if (res && res.dataSha) baseSha = res.dataSha;
       paths.forEach(p => { uploaded[p] = pending[p]; delete pending[p]; });
       setSave('saved');
     } catch (e) {
       setSave('error', e.message || String(e));
       if (e.status === 401) { admin = false; toast('Your session ended. Sign in again, then tap Retry.', 4000); openLogin(); }
+      if (e.status === 409) { setSave('stale', e.message); toast('Not saved: newer changes exist. Tap “Load latest” — this edit wasn’t applied.', 5000); }
     } finally {
       saving = false;
       if (saveAgain) { const m = saveAgain; saveAgain = null; save(m); }
@@ -1187,7 +1194,8 @@
       idle: '',
       saving: '<span class="tb-status">Saving…</span>',
       saved: '<span class="tb-status ok">✓ Saved · live in ~1 min</span>',
-      error: `<button class="tb-status bad" data-tb="retry" title="${esc(saveError)}">⚠ Not saved · Retry</button>`
+      error: `<button class="tb-status bad" data-tb="retry" title="${esc(saveError)}">⚠ Not saved · Retry</button>`,
+      stale: `<button class="tb-status bad" data-tb="reload" title="${esc(saveError)}">⚠ Out of date · Load latest</button>`
     }[saveState];
     tb.innerHTML = preview
       ? `<span class="tb-label">Preview</span><button class="tb-main" data-tb="preview">✏️ Back to editing</button>${status}`
@@ -1245,10 +1253,8 @@
     });
     inp.click();
   }
-  async function reloadData() {
-    state = normalize(await fetchDataAdmin());
-    view = { page: 'feed', postId: null }; render(); toast('Loaded the latest saved version');
-  }
+  // Full reload: gets the newest data AND the newest version of the site code (you stay signed in)
+  function reloadData() { location.reload(); }
 
   /* ---------- Start ---------- */
   async function start() {
