@@ -299,6 +299,37 @@
       "after": 2,
       "cta": "Learn more",
       "ctaStyle": "plain"
+    },
+    {
+      "id": "mxbo9h3zbdsqd",
+      "author": {
+        "useProfile": false,
+        "username": "Protein Time",
+        "avatar": "",
+        "verified": true
+      },
+      "location": "",
+      "date": "",
+      "time": "",
+      "ratio": "1:1",
+      "images": [
+        {
+          "src": "images/20261206-mxbo9oqobpfpw.webp",
+          "x": 50,
+          "y": 50,
+          "z": 1
+        }
+      ],
+      "caption": "Your prime time begins with us",
+      "likes": "",
+      "commentCount": "",
+      "reposts": "",
+      "shares": "",
+      "comments": [],
+      "ad": true,
+      "after": "6",
+      "cta": "Learn more",
+      "ctaStyle": "plain"
     }
   ]
 }
