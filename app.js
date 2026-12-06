@@ -147,6 +147,8 @@
   /* ---------- Video (simulated with a photo) ---------- */
   const isVideo = p => p && p.type === 'video';
   const isReel = p => isVideo(p) && !!p.reel;
+  // Reels stay out of the feed and posts grid unless "Also show in feed" is on
+  const inFeed = p => !isReel(p) || p.showInFeed === true;
   function secs(d) {
     const parts = String(d ?? '').trim().split(':').map(Number);
     if (!parts.length || parts.some(isNaN)) return 15;
@@ -224,7 +226,7 @@
       id: uid(), author: { useProfile: true, username: '', avatar: '', verified: false },
       location: '', date: toLocalISO(new Date()), time: '', ratio: '4:5', images: [], caption: '',
       likes: '', commentCount: '', reposts: '', shares: '', comments: [],
-      type: 'image', duration: '0:15', views: '', audio: '', reel: false
+      type: 'image', duration: '0:15', views: '', audio: '', reel: false, showInFeed: false
     };
   }
   function newAd() {
@@ -361,7 +363,7 @@
 
   // Ads are inserted after the Nth post
   function feedItems() {
-    const posts = state.posts, ads = state.ads, out = [];
+    const posts = state.posts.filter(inFeed), ads = state.ads, out = [];
     const slot = a => Math.max(0, parseInt(a.after, 10) || 0);
     const at = n => ads.filter(a => slot(a) === n).forEach(a => out.push(a));
     at(0);
@@ -385,6 +387,7 @@
     ? { username: state.profile.username, avatar: state.profile.avatar, verified: state.profile.verified }
     : p.author;
   const profilePosts = () => state.posts.filter(p => p.author.useProfile);
+  const gridPosts = () => profilePosts().filter(inFeed);
 
   function postHTML(p) {
     const a = author(p);
@@ -491,7 +494,7 @@
   }
 
   function profilePage() {
-    const pr = state.profile, posts = profilePosts();
+    const pr = state.profile, posts = gridPosts(), reels = profilePosts().filter(isReel);
     const followers = bump(pr.followers, rt.followed);
     const count = shown(pr.postsCount) || String(pr.postsCount).trim() === '0' ? pr.postsCount : String(posts.length);
     const btns = pr.ownView
@@ -499,7 +502,6 @@
       : `<button class="btn ${rt.followed ? '' : 'primary'}" data-act="follow">${rt.followed ? 'Following' : 'Follow'}</button><span class="btn off">Message</span>`;
     const hl = pr.highlights.length ? `<div class="hl">${pr.highlights.map(x =>
       `<div class="hl-i"><div class="hl-c"><img src="${srcAttr(x.image, EMPTY_IMG)}" alt=""></div><span>${esc(x.title)}</span></div>`).join('')}</div>` : '';
-    const reels = posts.filter(isReel);
     const tab = view.tab === 'reels' ? 'reels' : 'grid';
     const grid = tab === 'reels'
       ? (reels.length
@@ -541,7 +543,7 @@
         <div class="tb-title"><small>${esc(state.profile.username)}</small><b>Posts</b></div>
         <span style="width:24px"></span>
       </header>
-      <main>${profilePosts().map(postHTML).join('')}</main>`;
+      <main>${gridPosts().map(postHTML).join('')}</main>`;
   }
 
   function bottomNav() {
@@ -950,9 +952,12 @@
           field('Video length', text(d, 'duration', '0:15'), 'm:ss, e.g. 0:15 or 1:02'),
           field('Views', text(d, 'views', 'e.g. 12400'))),
         field('Audio', text(d, 'audio', 'Original audio')),
-        check(d, 'reel', 'Show in Reels (full-screen, 9:16)', () => {
+        check(d, 'reel', 'Post as a Reel (full-screen, 9:16)', () => {
           if (d.reel && d.ratio !== '9:16') { d.ratio = '9:16'; ratioSel.value = '9:16'; imagesEditor.redraw && imagesEditor.redraw(); }
+          drawVideo();
         }),
+        d.reel && check(d, 'showInFeed', 'Also show in feed and posts grid', drawVideo),
+        d.reel && h('p', { class: 'note' }, d.showInFeed ? '' : 'This Reel appears only in Reels and the profile Reels tab.'),
         h('p', { class: 'note' }, 'A video uses the first photo as its frame. It plays a simulated timer for this length: tap to pause/play, double-tap to like. In the feed, Reels are shown cropped to 4:5.'));
     };
     drawVideo();
