@@ -434,9 +434,9 @@
           <div class="pinfo">
             <div class="pname">${esc(pr.name)}</div>
             <div class="stats">
-              <div><b>${fmt(count)}</b><span>posts</span></div>
-              <div><b>${fmt(followers)}</b><span>followers</span></div>
-              <div><b>${fmt(pr.following)}</b><span>following</span></div>
+              <div><b>${fmt(count) || '0'}</b><span>posts</span></div>
+              <div><b>${fmt(followers) || '0'}</b><span>followers</span></div>
+              <div><b>${fmt(pr.following) || '0'}</b><span>following</span></div>
             </div>
           </div>
         </div>
@@ -907,8 +907,9 @@
       sec('Counts',
         h('div', { class: 'grid2' },
           field('Posts', text(d, 'postsCount', 'Empty = real count')),
-          field('Followers', text(d, 'followers')),
-          field('Following', text(d, 'following')))),
+          field('Followers', text(d, 'followers', '0')),
+          field('Following', text(d, 'following', '0'))),
+        h('p', { class: 'note' }, 'Empty = 0. Numbers are formatted automatically (12400 → 12.4K).')),
       sec('Buttons', check(d, 'ownView', 'Show as my own account (Edit profile / Share profile). Off = Follow / Message.')),
       sec('Highlights', highlightsEditor(d)),
       sec('App settings',
