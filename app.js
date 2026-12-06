@@ -20,7 +20,7 @@
   let preview = false;
   let state = null;
   let view = { page: 'feed', postId: null };
-  const rt = { liked: {}, saved: {}, reposted: {}, expanded: {}, followed: false };
+  const rt = { liked: {}, saved: {}, reposted: {}, expanded: {}, followed: false, video: {}, muted: true };
   const pending = {};   // image path -> data URL, not uploaded yet
   const uploaded = {};  // image path -> data URL, uploaded this session (shown until the site redeploys)
   let saveState = 'idle', saveError = '', saving = false, saveAgain = null;
@@ -69,7 +69,12 @@
     lock: sv('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
     link: sv('<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>'),
     multi: '<svg class="multi" viewBox="0 0 24 24"><path d="M7 3h11a3 3 0 0 1 3 3v11" fill="none" stroke="#fff" stroke-width="2"/><rect x="3" y="7" width="14" height="14" rx="2.5" fill="#fff"/></svg>',
-    heartBig: `<svg viewBox="0 0 24 24"><path fill="#fff" d="${HEART}"/></svg>`
+    heartBig: `<svg viewBox="0 0 24 24"><path fill="#fff" d="${HEART}"/></svg>`,
+    play: '<svg class="ic" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor" stroke="none"/></svg>',
+    muted: sv('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>'),
+    sound: sv('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>'),
+    camera: sv('<rect x="3" y="6.5" width="18" height="13" rx="3"/><circle cx="12" cy="13" r="3.5"/><path d="M8.5 6.5 10 4h4l1.5 2.5"/>'),
+    music: sv('<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>')
   };
   const BADGE = '<svg class="badge" viewBox="0 0 24 24"><path fill="#0095f6" d="M12 1.5l2.6 2 3.3-.3.9 3.2 2.9 1.6-1.1 3.1 1.1 3.1-2.9 1.6-.9 3.2-3.3-.3-2.6 2-2.6-2-3.3.3-.9-3.2-2.9-1.6 1.1-3.1-1.1-3.1 2.9-1.6.9-3.2 3.3.3z"/><path d="m7.8 12.2 2.8 2.8 5.6-5.6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -137,8 +142,17 @@
 
   const shown = v => { const s = String(v ?? '').trim(); return s !== '' && s !== '0'; };
   const find = id => state.posts.find(p => p.id === id) || state.ads.find(p => p.id === id);
-  const RATIO = { '4:5': '4/5', '1:1': '1/1', '1.91:1': '1.91/1', '3:4': '3/4' };
-  const RATIO_OPTS = [['4:5', '4:5 portrait'], ['1:1', '1:1 square'], ['3:4', '3:4 portrait'], ['1.91:1', '1.91:1 landscape']];
+  const RATIO = { '4:5': '4/5', '1:1': '1/1', '1.91:1': '1.91/1', '3:4': '3/4', '9:16': '9/16' };
+  const RATIO_OPTS = [['4:5', '4:5 portrait'], ['1:1', '1:1 square'], ['3:4', '3:4 portrait'], ['1.91:1', '1.91:1 landscape'], ['9:16', '9:16 vertical (Reels)']];
+  /* ---------- Video (simulated with a photo) ---------- */
+  const isVideo = p => p && p.type === 'video';
+  const isReel = p => isVideo(p) && !!p.reel;
+  function secs(d) {
+    const parts = String(d ?? '').trim().split(':').map(Number);
+    if (!parts.length || parts.some(isNaN)) return 15;
+    return Math.max(1, parts.reduce((a, b) => a * 60 + b, 0));
+  }
+  const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   const clampN = (v, lo, hi, dflt) => { const n = Number(v); return isNaN(n) ? dflt : Math.min(hi, Math.max(lo, n)); };
 
   /* ---------- Images ---------- */
@@ -209,7 +223,8 @@
     return {
       id: uid(), author: { useProfile: true, username: '', avatar: '', verified: false },
       location: '', date: toLocalISO(new Date()), time: '', ratio: '4:5', images: [], caption: '',
-      likes: '', commentCount: '', reposts: '', shares: '', comments: []
+      likes: '', commentCount: '', reposts: '', shares: '', comments: [],
+      type: 'image', duration: '0:15', views: '', audio: '', reel: false
     };
   }
   function newAd() {
@@ -327,10 +342,16 @@
     let html = '';
     if (view.page === 'profile') html = profilePage();
     else if (view.page === 'detail') html = detailPage();
+    else if (view.page === 'reels') html = reelsPage();
     else html = feedPage();
     app.innerHTML = html + bottomNav();
     bindCarousels(app);
+    observeVideos(app);
+    document.body.classList.toggle('on-reels', view.page === 'reels');
     renderToolbar();
+    if (view.page === 'reels' && view.postId) {
+      requestAnimationFrame(() => $(`.reel[data-post="${view.postId}"]`, app)?.scrollIntoView({ block: 'start' }));
+    }
     if (view.page === 'detail' && view.postId) {
       requestAnimationFrame(() => $(`[data-post="${view.postId}"]`, app)?.scrollIntoView({ block: 'start' }));
     }
@@ -367,14 +388,15 @@
 
   function postHTML(p) {
     const a = author(p);
-    const imgs = p.images.length ? p.images : [imgObj(EMPTY_IMG)];
+    const vid = isVideo(p);
+    const imgs = vid ? [p.images[0] || imgObj(EMPTY_IMG)] : (p.images.length ? p.images : [imgObj(EMPTY_IMG)]);
     const liked = !!rt.liked[p.id], saved = !!rt.saved[p.id], rep = !!rt.reposted[p.id];
     const likes = bump(p.likes, liked), reposts = bump(p.reposts, rep);
     const cc = String(p.commentCount ?? '').trim() !== '' ? p.commentCount : String(p.comments.length);
     const cap = p.caption || '';
     const long = cap.length > 70 || cap.split('\n').length > 2;
     const clamp = long && !rt.expanded[p.id];
-    const ratio = RATIO[p.ratio] || '4/5';
+    const ratio = (vid && p.ratio === '9:16') ? '4/5' : (RATIO[p.ratio] || '4/5');
     const ring = p.author.useProfile && state.profile.storyRing ? 'ring' : '';
     const n = v => shown(v) ? `<span>${fmt(v)}</span>` : '';
     const when = !p.ad && (String(p.time || '').trim() || relTime(p.date));
@@ -383,12 +405,13 @@
         <button class="av-wrap ${ring}" data-act="author" data-id="${p.id}"><img class="av" src="${srcAttr(a.avatar, DEFAULT_AVATAR)}" alt=""></button>
         <div class="who">
           <button class="uname" data-act="author" data-id="${p.id}">${esc(a.username || 'username')}${a.verified ? BADGE : ''}</button>
-          ${p.ad ? '<div class="loc">Sponsored</div>' : p.location ? `<div class="loc">${esc(p.location)}</div>` : ''}
+          ${p.ad ? '<div class="loc">Sponsored</div>' : (isReel(p) && p.audio) ? `<div class="loc">♫ ${esc(p.audio)}</div>` : p.location ? `<div class="loc">${esc(p.location)}</div>` : ''}
         </div>
         ${isEditing() ? `<button class="edit-pill" data-act="edit-post" data-id="${p.id}">✎ Edit</button>` : `<span class="off">${I.more}</span>`}
       </header>
       <div class="media" data-act="media" data-id="${p.id}" style="aspect-ratio:${ratio}">
         <div class="track">${imgs.map(e => `<div class="slide">${imgTag(e)}</div>`).join('')}</div>
+        ${vid ? videoOverlay(p) : ''}
         ${imgs.length > 1 ? `<div class="count">1/${imgs.length}</div>
           <button class="nav prev hide" data-act="slide" data-dir="-1">‹</button>
           <button class="nav next" data-act="slide" data-dir="1">›</button>` : ''}
@@ -403,11 +426,63 @@
         <span class="act off">${I.send}${n(p.shares)}</span>
         <button class="act right ${saved ? 'saved' : ''}" data-act="save" data-id="${p.id}">${I.bookmark}</button>
       </div>
+      ${vid && shown(p.views) ? `<div class="views">${fmt(p.views)} views</div>` : ''}
       ${cap ? `<div class="caption ${clamp ? 'clamp' : ''}"><b data-act="author" data-id="${p.id}">${esc(a.username)}</b> ${rich(cap)}</div>
         ${clamp ? `<button class="more-btn" data-act="expand" data-id="${p.id}">more</button>` : ''}` : ''}
       ${shown(cc) ? `<button class="vc" data-act="comments" data-id="${p.id}">${String(cc).trim() === '1' ? 'View 1 comment' : `View all ${fmt(cc)} comments`}</button>` : ''}
       ${when ? `<div class="ptime">${esc(when)}</div>` : ''}
     </article>`;
+  }
+
+  function videoOverlay(p, reel = false) {
+    const d = secs(p.duration), st = rt.video[p.id] || { t: 0 };
+    return `<div class="vid ${reel ? 'reel-v' : ''}" data-vid="${p.id}" data-dur="${d}">
+      ${!reel && isReel(p) ? `<span class="v-reel">${I.reels}</span>` : ''}
+      ${reel ? '' : `<span class="v-time">${clock(Math.max(0, d - st.t))}</span>`}
+      <span class="v-play">${I.play}</span>
+      <button class="v-mute" data-act="mute">${rt.muted ? I.muted : I.sound}</button>
+      <div class="v-bar"><i style="width:${st.t / d * 100}%"></i></div>
+    </div>`;
+  }
+
+  /* ---------- Reels ---------- */
+  const reelsList = () => (view.reelSrc === 'profile' ? profilePosts() : state.posts).filter(isReel);
+  function reelsPage() {
+    const list = reelsList();
+    const head = `<div class="reels-head"><b>Reels</b><span>${I.camera}</span></div>`;
+    if (!list.length) return head + `<div class="reels"><div class="reels-empty">No reels yet.${isEditing() ? '<br><br>Create a post, choose “Video”, and turn on “Show in Reels”.' : ''}</div></div>`;
+    return head + `<div class="reels">${list.map(reelHTML).join('')}</div>`;
+  }
+  function reelHTML(p) {
+    const a = author(p);
+    const liked = !!rt.liked[p.id], rep = !!rt.reposted[p.id];
+    const likes = bump(p.likes, liked), reposts = bump(p.reposts, rep);
+    const cc = String(p.commentCount ?? '').trim() !== '' ? p.commentCount : String(p.comments.length);
+    const n = v => shown(v) ? `<span>${fmt(v)}</span>` : '';
+    const mine = p.author.useProfile;
+    return `<section class="reel" data-post="${p.id}">
+      <div class="reel-media" data-act="media" data-id="${p.id}">${imgTag(p.images[0] || EMPTY_IMG)}</div>
+      <div class="heart-pop">${I.heartBig}</div>
+      ${videoOverlay(p, true)}
+      ${isEditing() ? `<button class="edit-pill reel-edit" data-act="edit-post" data-id="${p.id}">✎ Edit</button>` : ''}
+      <div class="reel-side">
+        <button class="act ${liked ? 'liked' : ''}" data-act="like" data-id="${p.id}">${I.heart}${n(likes)}</button>
+        <button class="act" data-act="comments" data-id="${p.id}">${I.comment}${n(cc)}</button>
+        <button class="act ${rep ? 'reposted' : ''}" data-act="repost" data-id="${p.id}">${I.repost}${n(reposts)}</button>
+        <span class="act off">${I.send}${n(p.shares)}</span>
+        <span class="act off">${I.more}</span>
+        <img class="reel-thumb" src="${srcAttr(a.avatar, DEFAULT_AVATAR)}" alt="">
+      </div>
+      <div class="reel-info">
+        <div class="reel-user">
+          <button class="av-wrap" data-act="author" data-id="${p.id}"><img class="av" src="${srcAttr(a.avatar, DEFAULT_AVATAR)}" alt=""></button>
+          <button class="uname" data-act="author" data-id="${p.id}">${esc(a.username || 'username')}${a.verified ? BADGE : ''}</button>
+          ${mine ? `<button class="reel-follow" data-act="follow-reel">${rt.followed ? 'Following' : 'Follow'}</button>` : `<span class="reel-follow off">Follow</span>`}
+        </div>
+        ${p.caption ? `<div class="reel-cap ${rt.expanded[p.id] ? 'open' : ''}" data-act="expand" data-id="${p.id}">${rich(p.caption)}</div>` : ''}
+        <div class="reel-audio">${I.music}<span>${esc(p.audio || 'Original audio')} · ${esc(a.username || '')}</span></div>
+      </div>
+    </section>`;
   }
 
   function profilePage() {
@@ -419,10 +494,17 @@
       : `<button class="btn ${rt.followed ? '' : 'primary'}" data-act="follow">${rt.followed ? 'Following' : 'Follow'}</button><span class="btn off">Message</span>`;
     const hl = pr.highlights.length ? `<div class="hl">${pr.highlights.map(x =>
       `<div class="hl-i"><div class="hl-c"><img src="${srcAttr(x.image, EMPTY_IMG)}" alt=""></div><span>${esc(x.title)}</span></div>`).join('')}</div>` : '';
-    const grid = posts.length
-      ? `<div class="grid">${posts.map(p => `<button class="cell" data-act="open-post" data-id="${p.id}">
-          ${imgTag(p.images[0] || EMPTY_IMG, 'loading="lazy"')}${p.images.length > 1 ? I.multi : ''}</button>`).join('')}</div>`
-      : `<div class="empty">No posts yet</div>`;
+    const reels = posts.filter(isReel);
+    const tab = view.tab === 'reels' ? 'reels' : 'grid';
+    const grid = tab === 'reels'
+      ? (reels.length
+        ? `<div class="grid reels-grid">${reels.map(p => `<button class="cell" data-act="open-reel" data-id="${p.id}">
+            ${imgTag(p.images[0] || EMPTY_IMG, 'loading="lazy"')}<span class="cell-views">${I.play}${fmt(p.views) || '0'}</span></button>`).join('')}</div>`
+        : `<div class="empty">No reels yet</div>`)
+      : (posts.length
+        ? `<div class="grid">${posts.map(p => `<button class="cell" data-act="open-post" data-id="${p.id}">
+            ${imgTag(p.images[0] || EMPTY_IMG, 'loading="lazy"')}${isVideo(p) ? `<span class="reel-ic">${isReel(p) ? I.reels : I.play}</span>` : p.images.length > 1 ? I.multi : ''}</button>`).join('')}</div>`
+        : `<div class="empty">No posts yet</div>`);
     return `<header class="topbar">
         <div class="ptitle">${pr.private ? I.lock : ''}${esc(pr.username)}${pr.verified ? BADGE : ''}</div>
         <div class="top-icons"><span class="off">${I.plus}</span><span class="off">${I.menu}</span></div>
@@ -444,7 +526,7 @@
         <div class="pbtns">${btns}</div>
         ${hl}
       </section>
-      <div class="ptabs"><span class="on">${I.grid}</span><span class="off">${I.reels}</span><span class="off">${I.tag}</span></div>
+      <div class="ptabs"><button class="${tab === 'grid' ? 'on' : ''}" data-act="tab" data-tab="grid">${I.grid}</button><button class="${tab === 'reels' ? 'on' : ''}" data-act="tab" data-tab="reels">${I.reels}</button><span class="off">${I.tag}</span></div>
       ${grid}`;
   }
 
@@ -463,8 +545,8 @@
       <button class="${pg === 'feed' ? 'on' : ''}" data-act="go-feed">${I.home}</button>
       <span class="off">${I.search}</span>
       ${isEditing() ? `<button data-act="new-post">${I.plus}</button>` : `<span class="off">${I.plus}</span>`}
-      <span class="off">${I.reels}</span>
-      <button class="${pg !== 'feed' ? 'on' : ''}" data-act="go-profile"><img class="navav" src="${srcAttr(state.profile.avatar, DEFAULT_AVATAR)}" alt=""></button>
+      <button class="${pg === 'reels' ? 'on' : ''}" data-act="go-reels">${I.reels}</button>
+      <button class="${pg === 'profile' || pg === 'detail' ? 'on' : ''}" data-act="go-profile"><img class="navav" src="${srcAttr(state.profile.avatar, DEFAULT_AVATAR)}" alt=""></button>
     </nav>`;
   }
 
@@ -489,24 +571,56 @@
     $$(`[data-post="${id}"]`, app).forEach(art => {
       const sl = $('.track', art)?.scrollLeft || 0;
       const tmp = document.createElement('div');
-      tmp.innerHTML = postHTML(find(id));
+      tmp.innerHTML = art.classList.contains('reel') ? reelHTML(find(id)) : postHTML(find(id));
       const fresh = tmp.firstElementChild;
       art.replaceWith(fresh);
       bindCarousels(fresh);
+      observeVideos(fresh);
       const tr = $('.track', fresh);
       if (tr) { tr.scrollLeft = sl; syncSlide(tr); }
     });
   }
-  let lastTap = { id: null, t: 0 };
+  // Simulated playback: one ticker advances every visible, unpaused video
+  const vidObserver = 'IntersectionObserver' in window
+    ? new IntersectionObserver(es => es.forEach(e => { e.target._vis = e.intersectionRatio >= 0.6; }), { threshold: [0, 0.6, 1] })
+    : null;
+  function observeVideos(root) {
+    $$('[data-vid]', root).forEach(el => { if (vidObserver) vidObserver.observe(el); else el._vis = true; });
+    updateVideos(false);
+  }
+  function updateVideos(advance) {
+    $$('[data-vid]', app).forEach(el => {
+      const id = el.dataset.vid, dur = Number(el.dataset.dur) || 15;
+      const st = rt.video[id] || (rt.video[id] = { t: 0, paused: false });
+      const playing = !!el._vis && !st.paused && !document.hidden;
+      if (advance && playing) st.t = (st.t + 0.25) % dur;
+      el.classList.toggle('paused', !!st.paused);
+      const bar = $('.v-bar i', el); if (bar) bar.style.width = (st.t / dur * 100) + '%';
+      const tm = $('.v-time', el); if (tm) tm.textContent = clock(Math.max(0, dur - st.t));
+    });
+  }
+  setInterval(() => updateVideos(true), 250);
+
+  let lastTap = { id: null, t: 0 }, tapTimer = null;
   function mediaTap(id) {
     const now = Date.now();
     if (lastTap.id === id && now - lastTap.t < 320) {
+      clearTimeout(tapTimer);
       lastTap = { id: null, t: 0 };
       if (!rt.liked[id]) { rt.liked[id] = true; refreshPost(id); }
       $$(`[data-post="${id}"] .heart-pop`, app).forEach(el => {
         el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
       });
-    } else lastTap = { id, t: now };
+    } else {
+      lastTap = { id, t: now };
+      if (isVideo(find(id))) {
+        clearTimeout(tapTimer);
+        tapTimer = setTimeout(() => {
+          const st = rt.video[id] || (rt.video[id] = { t: 0, paused: false });
+          st.paused = !st.paused; updateVideos(false);
+        }, 330);
+      }
+    }
   }
 
   /* ---------- Clicks ---------- */
@@ -517,12 +631,20 @@
     switch (t.dataset.act) {
       case 'go-feed': go('feed'); break;
       case 'go-profile': go('profile'); break;
-      case 'back': go('profile'); break;
+      case 'go-reels': view = { page: 'reels', reelSrc: 'all' }; render(); window.scrollTo(0, 0); break;
+      case 'open-reel': view = { page: 'reels', reelSrc: 'profile', postId: id }; render(); window.scrollTo(0, 0); break;
+      case 'tab': view.tab = t.dataset.tab; render(); break;
+      case 'mute':
+        rt.muted = !rt.muted;
+        $$('.v-mute', app).forEach(b => { b.innerHTML = rt.muted ? I.muted : I.sound; });
+        break;
+      case 'follow-reel': rt.followed = !rt.followed; $$('.reel-follow[data-act]', app).forEach(b => { b.textContent = rt.followed ? 'Following' : 'Follow'; }); break;
+      case 'back': view = { page: 'profile', postId: null, tab: view.tab }; render(); window.scrollTo(0, 0); break;
       case 'author': if (find(id)?.author.useProfile) go('profile'); break;
       case 'like': rt.liked[id] = !rt.liked[id]; refreshPost(id); break;
       case 'save': rt.saved[id] = !rt.saved[id]; refreshPost(id); break;
       case 'repost': rt.reposted[id] = !rt.reposted[id]; refreshPost(id); break;
-      case 'expand': rt.expanded[id] = true; refreshPost(id); break;
+      case 'expand': rt.expanded[id] = !(rt.expanded[id] && t.classList.contains('reel-cap')); refreshPost(id); break;
       case 'comments': openComments(id); break;
       case 'media': mediaTap(id); break;
       case 'slide': {
@@ -813,11 +935,28 @@
     drawAuthor();
 
     let m;
+    const ratioSel = select(d, 'ratio', RATIO_OPTS, () => imagesEditor.redraw && imagesEditor.redraw());
+    const vbox = h('div', {});
+    const drawVideo = () => {
+      vbox.innerHTML = '';
+      if (d.type !== 'video') return;
+      vbox.append(
+        h('div', { class: 'grid2' },
+          field('Video length', text(d, 'duration', '0:15'), 'm:ss, e.g. 0:15 or 1:02'),
+          field('Views', text(d, 'views', 'e.g. 12400'))),
+        field('Audio', text(d, 'audio', 'Original audio')),
+        check(d, 'reel', 'Show in Reels (full-screen, 9:16)', () => {
+          if (d.reel && d.ratio !== '9:16') { d.ratio = '9:16'; ratioSel.value = '9:16'; imagesEditor.redraw && imagesEditor.redraw(); }
+        }),
+        h('p', { class: 'note' }, 'A video uses the first photo as its frame. It plays a simulated timer for this length: tap to pause/play, double-tap to like. In the feed, Reels are shown cropped to 4:5.'));
+    };
+    drawVideo();
     const body = h('div', {},
       sec('Author', check(d.author, 'useProfile', 'Post as my profile account', drawAuthor), authorBox),
+      sec('Media type', select(d, 'type', [['image', 'Photo'], ['video', 'Video']], drawVideo), vbox),
       sec('Post',
         field('Photos (◀ ▶ to reorder)', imagesEditor(d)),
-        field('Aspect ratio', select(d, 'ratio', RATIO_OPTS, () => imagesEditor.redraw && imagesEditor.redraw())),
+        field('Aspect ratio', ratioSel),
         field('Caption', area(d, 'caption', '#hashtags and @mentions turn blue', 5)),
         field('Location', text(d, 'location', 'e.g. Brooklyn, New York (empty = hidden)')),
         field('Date & time', dateInput(d), 'Posts are sorted newest first by this date.'),
