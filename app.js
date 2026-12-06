@@ -337,7 +337,6 @@
   }
   function go(page) { view = { page, postId: null }; render(); window.scrollTo(0, 0); }
 
-  const disclaimer = '<div class="disclaimer">Unofficial mock-up made for fun. Not affiliated with any real service.</div>';
 
   // Ads are inserted after the Nth post
   function feedItems() {
@@ -358,7 +357,7 @@
         <div class="logo">${esc(state.settings.title)}</div>
         <div class="top-icons"><span class="off">${I.heart}</span><span class="off">${I.send}</span></div>
       </header>
-      <main>${posts}</main>${disclaimer}`;
+      <main>${posts}</main>`;
   }
 
   const author = p => p.author.useProfile
@@ -446,7 +445,7 @@
         ${hl}
       </section>
       <div class="ptabs"><span class="on">${I.grid}</span><span class="off">${I.reels}</span><span class="off">${I.tag}</span></div>
-      ${grid}${disclaimer}`;
+      ${grid}`;
   }
 
   function detailPage() {
