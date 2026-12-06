@@ -138,6 +138,16 @@
     }
     return '';
   }
+  // Automatic post time from position: top is a few hours old, then the gaps keep growing
+  // (≈9h, 1d, 2–3d, 6d, 2–3w, 1–2mo…), with a little per-post variation.
+  function autoWhen(p) {
+    const group = state.posts.filter(x => inFeed(x) === inFeed(p));
+    const idx = Math.max(0, group.findIndex(x => x.id === p.id));
+    const rnd = seeded('when|' + p.id);
+    const hours = 9 * Math.pow(2.6, idx) * (0.8 + rnd() * 0.4);
+    return relTime(toLocalISO(new Date(Date.now() - hours * 36e5)));
+  }
+
   /* AUTOFILL-START */
   // Empty reaction fields get realistic numbers on save (typed "0" stays 0).
   // Tuned for an account around top NHL stars: big for team/official/verified accounts and posts naming stars.
@@ -150,6 +160,10 @@
   }
   const blank = v => String(v ?? '').trim() === '';
   function autoFill(p, profile) {
+    if (p.ad) {
+      ['likes', 'reposts', 'shares', 'commentCount', 'views'].forEach(k => { if (blank(p[k])) p[k] = '0'; });
+      return;
+    }
     const rnd = seeded(String(p.id) + '|' + (p.caption || '').length);
     const between = (lo, hi) => Math.round(lo * Math.pow(hi / lo, (rnd() + rnd()) / 2));
     const a = p.author.useProfile ? profile : p.author;
@@ -430,7 +444,7 @@
     const ratio = (vid && p.ratio === '9:16') ? '4/5' : (RATIO[p.ratio] || '4/5');
     const ring = p.author.useProfile && state.profile.storyRing ? 'ring' : '';
     const n = v => shown(v) ? `<span>${fmt(v)}</span>` : '';
-    const when = !p.ad && (String(p.time || '').trim() || relTime(p.date));
+    const when = !p.ad && (String(p.time || '').trim() || autoWhen(p));
     return `<article class="post" data-post="${p.id}">
       <header class="post-head">
         <button class="av-wrap ${ring}" data-act="author" data-id="${p.id}"><img class="av" src="${srcAttr(a.avatar, DEFAULT_AVATAR)}" alt=""></button>
